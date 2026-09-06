@@ -1,0 +1,7 @@
+algorithm,minU_percent,minU_absolute,pool_size,time_ms,setup_ms,search_ms,speedup,peak_memory_mb,num_hups,nodes_visited,root_relevant_count
+sequential,0.5,882273,1,3680,3680,0,1.000,43,0,1,0
+parallel,0.5,882273,1,3121,1706,0,1.179,39,0,1,0
+parallel,0.5,882273,2,3070,1652,0,1.199,47,0,1,0
+parallel,0.5,882273,4,3062,1650,0,1.202,39,0,1,0
+parallel,0.5,882273,8,3148,1689,0,1.169,39,0,1,0
+parallel,0.5,882273,10,3077,1658,0,1.196,39,0,1,0
