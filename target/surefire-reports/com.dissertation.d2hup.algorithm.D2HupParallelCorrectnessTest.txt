@@ -1,4 +1,4 @@
 -------------------------------------------------------------------------------
 Test set: com.dissertation.d2hup.algorithm.D2HupParallelCorrectnessTest
 -------------------------------------------------------------------------------
-Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 110.8 s -- in com.dissertation.d2hup.algorithm.D2HupParallelCorrectnessTest
+Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 108.9 s -- in com.dissertation.d2hup.algorithm.D2HupParallelCorrectnessTest

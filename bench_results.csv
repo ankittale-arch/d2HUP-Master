@@ -1,13 +1,13 @@
-algorithm,minU_percent,minU_absolute,time_ms,peak_memory_mb,num_hups,max_pattern_length,nodes_or_candidates,status
-d2HUP,0.5,882273,3603,33,0,0,1,ok
-TWU-TwoPhase,0.5,882273,48,46,0,0,6,ok
-d2HUP,0.1,176455,7710,35,205,1,1500,ok
-TWU-TwoPhase,0.1,176455,14328,-1,-1,-1,-1,aborted: Candidate explosion at level 2: 1214461 candidates (cap 300000)
-d2HUP,0.05,88227,7935,60,1018,1,1558,ok
-TWU-TwoPhase,0.05,88227,14170,-1,-1,-1,-1,aborted: Candidate explosion at level 2: 1214461 candidates (cap 300000)
-d2HUP,0.02,35291,7927,101,1463,1,1560,ok
-TWU-TwoPhase,0.02,35291,14477,-1,-1,-1,-1,aborted: Candidate explosion at level 2: 1214461 candidates (cap 300000)
-d2HUP,0.015,26468,7828,50,1547,1,1561,ok
-TWU-TwoPhase,0.015,26468,14592,-1,-1,-1,-1,aborted: Candidate explosion at level 2: 1214461 candidates (cap 300000)
-d2HUP,0.01,17645,12497,1088,229240,27,255618,ok
-TWU-TwoPhase,0.01,17645,19645,-1,-1,-1,-1,aborted: Candidate explosion at level 2: 1214461 candidates (cap 300000)
+algorithm,minU_percent,minU_absolute,time_ms,setup_ms,search_ms,peak_memory_mb,num_hups,max_pattern_length,nodes_or_candidates,level1_or_root_survivors,status
+d2HUP,0.5,882273,2941,3305,2,28,0,0,1,0,ok
+TWU-TwoPhase,0.5,882273,49,39,51,42,0,0,6,6,ok
+d2HUP,0.1,176455,6457,3459,3549,32,205,1,1500,1499,ok
+TWU-TwoPhase,0.1,176455,12098,-1,-1,-1,-1,-1,-1,-1,aborted: Candidate explosion at level 2: 1214461 candidates (cap 300000)
+d2HUP,0.05,88227,6529,3263,3515,32,1018,1,1558,1557,ok
+TWU-TwoPhase,0.05,88227,12488,-1,-1,-1,-1,-1,-1,-1,aborted: Candidate explosion at level 2: 1214461 candidates (cap 300000)
+d2HUP,0.02,35291,6506,2999,3552,35,1463,1,1560,1559,ok
+TWU-TwoPhase,0.02,35291,13187,-1,-1,-1,-1,-1,-1,-1,aborted: Candidate explosion at level 2: 1214461 candidates (cap 300000)
+d2HUP,0.015,26468,6552,3010,3541,85,1547,1,1561,1559,ok
+TWU-TwoPhase,0.015,26468,12780,-1,-1,-1,-1,-1,-1,-1,aborted: Candidate explosion at level 2: 1214461 candidates (cap 300000)
+d2HUP,0.01,17645,11647,3022,8674,1597,229240,27,255618,1559,ok
+TWU-TwoPhase,0.01,17645,15067,-1,-1,-1,-1,-1,-1,-1,aborted: Candidate explosion at level 2: 1214461 candidates (cap 300000)
