@@ -1,0 +1,128 @@
+{
+  "pom.xml": {
+    "mtime": 1788674535.7022645,
+    "seen": 1789063277.90892,
+    "ast_hash": "ddf810b750fd4c4319427fe82dd2599f",
+    "semantic_hash": "ddf810b750fd4c4319427fe82dd2599f"
+  },
+  "src/main/java/com/dissertation/d2hup/algorithm/BruteForceHUIMiner.java": {
+    "mtime": 1788632389.0951352,
+    "seen": 1789063277.9089222,
+    "ast_hash": "9e7bf89bbcb3f609ffd8e76a0ffc8f35",
+    "semantic_hash": "9e7bf89bbcb3f609ffd8e76a0ffc8f35"
+  },
+  "src/main/java/com/dissertation/d2hup/algorithm/Caul.java": {
+    "mtime": 1788634496.7147863,
+    "seen": 1789063277.908923,
+    "ast_hash": "50297974892e8b4d660dd97b8df759e4",
+    "semantic_hash": "50297974892e8b4d660dd97b8df759e4"
+  },
+  "src/main/java/com/dissertation/d2hup/algorithm/CaulD2HupMiner.java": {
+    "mtime": 1788637552.743337,
+    "seen": 1789063277.9089239,
+    "ast_hash": "e1a65f68e6acb97fa5e30a56047bcc3a",
+    "semantic_hash": "e1a65f68e6acb97fa5e30a56047bcc3a"
+  },
+  "src/main/java/com/dissertation/d2hup/algorithm/CaulUtilityList.java": {
+    "mtime": 1788634488.5803943,
+    "seen": 1789063277.9089248,
+    "ast_hash": "9bbdc7caebb12e236ea8721aa1a8cde4",
+    "semantic_hash": "9bbdc7caebb12e236ea8721aa1a8cde4"
+  },
+  "src/main/java/com/dissertation/d2hup/algorithm/D2HupMiner.java": {
+    "mtime": 1788635637.7897723,
+    "seen": 1789063277.9089248,
+    "ast_hash": "1e8dff8822e9511a50f3d3d73c1d0073",
+    "semantic_hash": "1e8dff8822e9511a50f3d3d73c1d0073"
+  },
+  "src/main/java/com/dissertation/d2hup/algorithm/D2HupParallel.java": {
+    "mtime": 1788642084.8782809,
+    "seen": 1789063277.908926,
+    "ast_hash": "17a054520885e961528a9e182e7b128f",
+    "semantic_hash": "17a054520885e961528a9e182e7b128f"
+  },
+  "src/main/java/com/dissertation/d2hup/algorithm/Omega.java": {
+    "mtime": 1788633565.268138,
+    "seen": 1789063277.908926,
+    "ast_hash": "f036778f499c2b7fb95b088223b971ff",
+    "semantic_hash": "f036778f499c2b7fb95b088223b971ff"
+  },
+  "src/main/java/com/dissertation/d2hup/algorithm/TwoPhaseTwuMiner.java": {
+    "mtime": 1788636814.468645,
+    "seen": 1789063277.908927,
+    "ast_hash": "5f37c67e104205623c122705183f5766",
+    "semantic_hash": "5f37c67e104205623c122705183f5766"
+  },
+  "src/main/java/com/dissertation/d2hup/bench/BenchmarkRunner.java": {
+    "mtime": 1788636911.331111,
+    "seen": 1789063277.908928,
+    "ast_hash": "6766c58cbd752a0d27da7974d257e655",
+    "semantic_hash": "6766c58cbd752a0d27da7974d257e655"
+  },
+  "src/main/java/com/dissertation/d2hup/bench/DatasetStats.java": {
+    "mtime": 1788635185.6314185,
+    "seen": 1789063277.908928,
+    "ast_hash": "ff4868401aa7f1361c0bc921c05de15b",
+    "semantic_hash": "ff4868401aa7f1361c0bc921c05de15b"
+  },
+  "src/main/java/com/dissertation/d2hup/bench/ParallelBenchmarkRunner.java": {
+    "mtime": 1788642059.8699837,
+    "seen": 1789063277.908929,
+    "ast_hash": "f776cbf8aad85c93e191115faba0ccfd",
+    "semantic_hash": "f776cbf8aad85c93e191115faba0ccfd"
+  },
+  "src/main/java/com/dissertation/d2hup/io/SPMFParser.java": {
+    "mtime": 1788663401.372956,
+    "seen": 1789063277.908929,
+    "ast_hash": "6b9b704cf7366b54b2f9dbc9d55a5868",
+    "semantic_hash": "6b9b704cf7366b54b2f9dbc9d55a5868"
+  },
+  "src/main/java/com/dissertation/d2hup/model/Transaction.java": {
+    "mtime": 1788632223.5828788,
+    "seen": 1789063277.90893,
+    "ast_hash": "ee29bb6aaa647e67b6b2eeea7bea6c67",
+    "semantic_hash": "ee29bb6aaa647e67b6b2eeea7bea6c67"
+  },
+  "src/test/java/com/dissertation/d2hup/algorithm/BruteForceHUIMinerTest.java": {
+    "mtime": 1788633631.684995,
+    "seen": 1789063277.90893,
+    "ast_hash": "8e5f3e31b1dc6b438495bef6faf74074",
+    "semantic_hash": "8e5f3e31b1dc6b438495bef6faf74074"
+  },
+  "src/test/java/com/dissertation/d2hup/algorithm/CaulD2HupMinerTest.java": {
+    "mtime": 1788634724.444766,
+    "seen": 1789063277.908931,
+    "ast_hash": "b189b587ef8dff87aaa671dd359231a5",
+    "semantic_hash": "b189b587ef8dff87aaa671dd359231a5"
+  },
+  "src/test/java/com/dissertation/d2hup/algorithm/D2HupMinerTest.java": {
+    "mtime": 1788634216.0274336,
+    "seen": 1789063277.908931,
+    "ast_hash": "f821d805431e1be340c7b347e1c083cc",
+    "semantic_hash": "f821d805431e1be340c7b347e1c083cc"
+  },
+  "src/test/java/com/dissertation/d2hup/algorithm/D2HupParallelCorrectnessTest.java": {
+    "mtime": 1788642104.086303,
+    "seen": 1789063277.9089322,
+    "ast_hash": "fc578fd37a9d93d881714dec6b30512a",
+    "semantic_hash": "fc578fd37a9d93d881714dec6b30512a"
+  },
+  "src/test/java/com/dissertation/d2hup/algorithm/Table1Fixture.java": {
+    "mtime": 1788633619.9382267,
+    "seen": 1789063277.9089322,
+    "ast_hash": "5687d90c04a5ccd0314b7f5bf9429b21",
+    "semantic_hash": "5687d90c04a5ccd0314b7f5bf9429b21"
+  },
+  "src/test/java/com/dissertation/d2hup/algorithm/TwoPhaseTwuMinerTest.java": {
+    "mtime": 1788635282.143433,
+    "seen": 1789063277.9089332,
+    "ast_hash": "12428e3c2d2d544989949febe72635d9",
+    "semantic_hash": "12428e3c2d2d544989949febe72635d9"
+  },
+  "src/test/java/com/dissertation/d2hup/io/SPMFParserTest.java": {
+    "mtime": 1788663417.6732934,
+    "seen": 1789063277.9089332,
+    "ast_hash": "9b758938aefb3756a4c0b84aaa49e0bf",
+    "semantic_hash": "9b758938aefb3756a4c0b84aaa49e0bf"
+  }
+}

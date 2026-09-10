@@ -1,0 +1,462 @@
+<title>d2HUP vs TWU-TwoPhase</title>
+<style>
+  .viz-root {
+    color-scheme: light;
+    --surface-1:      #fcfcfb;
+    --surface-2:      #f9f9f7;
+    --text-primary:   #0b0b0b;
+    --text-secondary: #52514e;
+    --text-muted:     #898781;
+    --grid:           #e1e0d9;
+    --baseline:       #c3c2b7;
+    --border:         rgba(11,11,11,0.10);
+    --series-1:       #2a78d6; /* d2HUP */
+    --series-2:       #eb6834; /* TWU-TwoPhase */
+    --critical:       #d03b3b;
+    --good:           #0ca30c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) .viz-root {
+      color-scheme: dark;
+      --surface-1:      #1a1a19;
+      --surface-2:      #0d0d0d;
+      --text-primary:   #ffffff;
+      --text-secondary: #c3c2b7;
+      --text-muted:     #898781;
+      --grid:           #2c2c2a;
+      --baseline:       #383835;
+      --border:         rgba(255,255,255,0.10);
+      --series-1:       #3987e5;
+      --series-2:       #d95926;
+      --critical:       #e66767;
+      --good:           #0ca30c;
+    }
+  }
+  :root[data-theme="dark"] .viz-root {
+    color-scheme: dark;
+    --surface-1:      #1a1a19;
+    --surface-2:      #0d0d0d;
+    --text-primary:   #ffffff;
+    --text-secondary: #c3c2b7;
+    --text-muted:     #898781;
+    --grid:           #2c2c2a;
+    --baseline:       #383835;
+    --border:         rgba(255,255,255,0.10);
+    --series-1:       #3987e5;
+    --series-2:       #d95926;
+    --critical:       #e66767;
+    --good:           #0ca30c;
+  }
+
+  * { box-sizing: border-box; }
+  .viz-root {
+    background: var(--surface-2);
+    color: var(--text-primary);
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    padding: 24px 16px 48px;
+  }
+  .wrap { max-width: 980px; margin: 0 auto; }
+
+  header h1 { font-size: 20px; margin: 0 0 4px; letter-spacing: -0.01em; }
+  header p { margin: 0 0 24px; color: var(--text-secondary); font-size: 13.5px; max-width: 62ch; }
+
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+    margin-bottom: 22px;
+  }
+  .stat {
+    background: var(--surface-1);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 14px 12px;
+  }
+  .stat .v { font-size: 22px; font-weight: 600; line-height: 1.15; }
+  .stat .v.critical { color: var(--critical); }
+  .stat .l { font-size: 11.5px; color: var(--text-secondary); margin-top: 4px; line-height: 1.35; }
+
+  .panel {
+    background: var(--surface-1);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 18px 18px 14px;
+    margin-bottom: 16px;
+  }
+  .panel h2 { font-size: 14px; margin: 0 0 2px; font-weight: 600; }
+  .panel .sub { font-size: 12px; color: var(--text-secondary); margin: 0 0 14px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 10px; }
+  .legend .item { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-secondary); }
+  .legend .sw { width: 10px; height: 10px; border-radius: 2px; flex: none; }
+  .legend .sw.aborted { border: 2px dashed var(--critical); background: transparent; }
+
+  .chart-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 720px) { .chart-row { grid-template-columns: 1fr; } }
+
+  svg.chart { width: 100%; height: auto; display: block; overflow: visible; }
+  .gridline { stroke: var(--grid); stroke-width: 1; }
+  .axis-line { stroke: var(--baseline); stroke-width: 1; }
+  .tick-label { fill: var(--text-muted); font-size: 9.5px; }
+  .cat-label { fill: var(--text-secondary); font-size: 10px; }
+  .bar { cursor: pointer; }
+  .bar.hover { filter: brightness(1.08); }
+  .dot { cursor: pointer; }
+
+  .tt {
+    position: absolute;
+    pointer-events: none;
+    background: var(--text-primary);
+    color: var(--surface-1);
+    font-size: 11.5px;
+    line-height: 1.45;
+    padding: 7px 10px;
+    border-radius: 7px;
+    max-width: 240px;
+    transform: translate(-50%, -100%);
+    opacity: 0;
+    transition: opacity 0.08s ease;
+    z-index: 5;
+    white-space: nowrap;
+  }
+  .tt b { font-weight: 600; }
+  .tt.show { opacity: 1; }
+
+  .toggle-btn {
+    font: inherit;
+    font-size: 12px;
+    color: var(--text-secondary);
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 5px 10px;
+    cursor: pointer;
+    margin-bottom: 10px;
+  }
+  .toggle-btn:hover { color: var(--text-primary); }
+
+  table.data { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 4px; }
+  table.data th, table.data td { text-align: right; padding: 6px 8px; border-bottom: 1px solid var(--grid); font-variant-numeric: tabular-nums; }
+  table.data th:first-child, table.data td:first-child { text-align: left; }
+  table.data th { color: var(--text-secondary); font-weight: 600; }
+  table.data td.status-aborted { color: var(--critical); }
+  table.data td.status-ok { color: var(--good); }
+  .table-wrap { overflow-x: auto; }
+  [hidden] { display: none !important; }
+
+  footer { margin-top: 8px; font-size: 11.5px; color: var(--text-muted); line-height: 1.6; }
+</style>
+
+<div class="viz-root">
+  <div class="wrap">
+    <header>
+      <h1>d2HUP vs TWU-TwoPhase</h1>
+      <p>High-utility itemset mining benchmark on the foodmart dataset. d2HUP is compared against the classic TWU-TwoPhase baseline across six minimum-utility thresholds, plus d2HUP's parallel scaling.</p>
+    </header>
+
+    <div class="stats" id="stats"></div>
+
+    <div class="panel">
+      <h2>Runtime by minimum-utility threshold</h2>
+      <p class="sub">Lower is better · log scale · TWU-TwoPhase aborts (candidate explosion) below 0.5%</p>
+      <div class="legend">
+        <span class="item"><span class="sw" style="background:var(--series-1)"></span>d2HUP</span>
+        <span class="item"><span class="sw" style="background:var(--series-2)"></span>TWU-TwoPhase</span>
+        <span class="item"><span class="sw aborted"></span>⚠ aborted (no result)</span>
+      </div>
+      <div id="chart1-holder" style="position:relative"></div>
+      <button class="toggle-btn" id="toggle1">View as table</button>
+      <div class="table-wrap" id="table1" hidden></div>
+    </div>
+
+    <div class="chart-row">
+      <div class="panel">
+        <h2>d2HUP output size</h2>
+        <p class="sub">High-utility itemsets found · log scale</p>
+        <div id="chart2-holder" style="position:relative"></div>
+      </div>
+      <div class="panel">
+        <h2>d2HUP parallel speedup</h2>
+        <p class="sub">vs. thread pool size · dashed line = sequential baseline (1.00×)</p>
+        <div id="chart3-holder" style="position:relative"></div>
+      </div>
+    </div>
+
+    <footer>
+      Dataset: foodmart_utility.txt. TWU-TwoPhase candidate-generation cap: 300,000 (actual candidates at explosion: 1,214,461). Source: bench_results.csv, parallel_bench_results.csv.
+    </footer>
+  </div>
+</div>
+
+<script>
+(function () {
+  const bench = [
+    { minU: 0.5,   d2hup: 2941,  twu: 49,    twuStatus: "ok",      hups: 28 },
+    { minU: 0.1,   d2hup: 6457,  twu: 12098, twuStatus: "aborted", hups: 205 },
+    { minU: 0.05,  d2hup: 6529,  twu: 12488, twuStatus: "aborted", hups: 1018 },
+    { minU: 0.02,  d2hup: 6506,  twu: 13187, twuStatus: "aborted", hups: 1463 },
+    { minU: 0.015, d2hup: 6552,  twu: 12780, twuStatus: "aborted", hups: 1547 },
+    { minU: 0.01,  d2hup: 11647, twu: 15067, twuStatus: "aborted", hups: 229240 },
+  ];
+  const parallel = [
+    { pool: 1,  speedup: 1.179, ms: 3121 },
+    { pool: 2,  speedup: 1.199, ms: 3070 },
+    { pool: 4,  speedup: 1.202, ms: 3062 },
+    { pool: 8,  speedup: 1.169, ms: 3148 },
+    { pool: 10, speedup: 1.196, ms: 3077 },
+  ];
+
+  const fmt = n => n.toLocaleString("en-US");
+  const svgns = "http://www.w3.org/2000/svg";
+  const el = (tag, attrs) => {
+    const e = document.createElementNS(svgns, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    return e;
+  };
+
+  function tooltipFor(holder) {
+    const tt = document.createElement("div");
+    tt.className = "tt";
+    holder.appendChild(tt);
+    return {
+      show(x, y, html) {
+        tt.innerHTML = html;
+        tt.style.left = x + "px";
+        tt.style.top = (y - 10) + "px";
+        tt.classList.add("show");
+      },
+      hide() { tt.classList.remove("show"); },
+    };
+  }
+
+  // ---------- Stat tiles ----------
+  const stats = document.getElementById("stats");
+  const statsData = [
+    { v: "6/6", l: "minU thresholds completed by d2HUP — TWU-TwoPhase finishes only 1", critical: false },
+    { v: "1,214,461", l: "candidates TWU-TwoPhase generates before aborting (cap: 300,000)", critical: true },
+    { v: "229,240", l: "high-utility itemsets d2HUP recovers at minU = 0.01%", critical: false },
+    { v: "1.20×", l: "peak d2HUP parallel speedup (pool size = 4)", critical: false },
+  ];
+  statsData.forEach(s => {
+    const d = document.createElement("div");
+    d.className = "stat";
+    d.innerHTML = `<div class="v${s.critical ? " critical" : ""}">${s.v}</div><div class="l">${s.l}</div>`;
+    stats.appendChild(d);
+  });
+
+  // ---------- Chart 1: grouped bar, log scale, runtime ----------
+  (function chart1() {
+    const holder = document.getElementById("chart1-holder");
+    const W = 760, H = 320, mL = 46, mR = 10, mT = 14, mB = 40;
+    const pw = W - mL - mR, ph = H - mT - mB;
+    const domain = [10, 20000];
+    const ticks = [10, 100, 1000, 10000];
+    const logScale = v => ph - (Math.log10(v) - Math.log10(domain[0])) / (Math.log10(domain[1]) - Math.log10(domain[0])) * ph;
+
+    const svg = el("svg", { class: "chart", viewBox: `0 0 ${W} ${H}` });
+    const plot = el("g", { transform: `translate(${mL},${mT})` });
+    svg.appendChild(plot);
+
+    ticks.forEach(t => {
+      const y = logScale(t);
+      plot.appendChild(el("line", { class: "gridline", x1: 0, x2: pw, y1: y, y2: y }));
+      const lbl = el("text", { class: "tick-label", x: -8, y: y + 3, "text-anchor": "end" });
+      lbl.textContent = t >= 1000 ? (t / 1000) + "k" : t;
+      plot.appendChild(lbl);
+    });
+    plot.appendChild(el("line", { class: "axis-line", x1: 0, x2: pw, y1: ph, y2: ph }));
+
+    const bandW = pw / bench.length;
+    const barW = Math.min(26, bandW * 0.30);
+    const gap = 6;
+
+    const tt = tooltipFor(holder);
+
+    bench.forEach((d, i) => {
+      const cx = bandW * i + bandW / 2;
+      const catLbl = el("text", { class: "cat-label", x: cx, y: ph + 18, "text-anchor": "middle" });
+      catLbl.textContent = d.minU + "%";
+      plot.appendChild(catLbl);
+
+      // d2HUP bar
+      const y1 = logScale(d.d2hup);
+      const b1 = el("rect", {
+        class: "bar", x: cx - gap / 2 - barW, y: y1, width: barW, height: ph - y1,
+        fill: "var(--series-1)", rx: 3,
+      });
+      plot.appendChild(b1);
+      b1.addEventListener("mousemove", e => {
+        const r = holder.getBoundingClientRect();
+        tt.show(e.clientX - r.left, e.clientY - r.top,
+          `<b>d2HUP</b> — minU ${d.minU}%<br>${fmt(d.d2hup)} ms · ${fmt(d.hups)} HUPs found`);
+      });
+      b1.addEventListener("mouseleave", tt.hide);
+
+      // TWU bar
+      const y2 = logScale(d.twu);
+      const aborted = d.twuStatus === "aborted";
+      const b2 = el("rect", {
+        class: "bar", x: cx + gap / 2, y: y2, width: barW, height: ph - y2,
+        fill: "var(--series-2)", rx: 3,
+        opacity: aborted ? 0.55 : 1,
+        stroke: aborted ? "var(--critical)" : "none",
+        "stroke-width": aborted ? 2 : 0,
+        "stroke-dasharray": aborted ? "3,2" : "none",
+      });
+      plot.appendChild(b2);
+      if (aborted) {
+        const warn = el("text", { x: cx + gap / 2 + barW / 2, y: y2 - 6, "text-anchor": "middle", "font-size": 11 });
+        warn.textContent = "⚠";
+        warn.setAttribute("fill", "var(--critical)");
+        plot.appendChild(warn);
+      }
+      b2.addEventListener("mousemove", e => {
+        const r = holder.getBoundingClientRect();
+        tt.show(e.clientX - r.left, e.clientY - r.top,
+          aborted
+            ? `<b>TWU-TwoPhase</b> — minU ${d.minU}%<br>⚠ aborted after ${fmt(d.twu)} ms<br>candidate explosion (cap exceeded)`
+            : `<b>TWU-TwoPhase</b> — minU ${d.minU}%<br>${fmt(d.twu)} ms · ${fmt(d.hups)} HUPs found`);
+      });
+      b2.addEventListener("mouseleave", tt.hide);
+    });
+
+    holder.appendChild(svg);
+  })();
+
+  // ---------- Chart 2: single-series bar, log scale, HUPs found ----------
+  (function chart2() {
+    const holder = document.getElementById("chart2-holder");
+    const W = 360, H = 260, mL = 44, mR = 8, mT = 12, mB = 36;
+    const pw = W - mL - mR, ph = H - mT - mB;
+    const domain = [10, 300000];
+    const ticks = [10, 100, 1000, 10000, 100000];
+    const logScale = v => ph - (Math.log10(v) - Math.log10(domain[0])) / (Math.log10(domain[1]) - Math.log10(domain[0])) * ph;
+
+    const svg = el("svg", { class: "chart", viewBox: `0 0 ${W} ${H}` });
+    const plot = el("g", { transform: `translate(${mL},${mT})` });
+    svg.appendChild(plot);
+
+    ticks.forEach(t => {
+      const y = logScale(t);
+      plot.appendChild(el("line", { class: "gridline", x1: 0, x2: pw, y1: y, y2: y }));
+      const lbl = el("text", { class: "tick-label", x: -8, y: y + 3, "text-anchor": "end" });
+      lbl.textContent = t >= 1000 ? (t / 1000) + "k" : t;
+      plot.appendChild(lbl);
+    });
+    plot.appendChild(el("line", { class: "axis-line", x1: 0, x2: pw, y1: ph, y2: ph }));
+
+    const bandW = pw / bench.length;
+    const barW = Math.min(22, bandW * 0.5);
+    const tt = tooltipFor(holder);
+
+    bench.forEach((d, i) => {
+      const cx = bandW * i + bandW / 2;
+      const lbl = el("text", { class: "cat-label", x: cx, y: ph + 16, "text-anchor": "middle", "font-size": 9 });
+      lbl.textContent = d.minU + "%";
+      plot.appendChild(lbl);
+
+      const y = logScale(Math.max(d.hups, 10));
+      const bar = el("rect", {
+        class: "bar", x: cx - barW / 2, y: y, width: barW, height: ph - y,
+        fill: "var(--series-1)", rx: 3,
+      });
+      plot.appendChild(bar);
+      bar.addEventListener("mousemove", e => {
+        const r = holder.getBoundingClientRect();
+        tt.show(e.clientX - r.left, e.clientY - r.top, `<b>minU ${d.minU}%</b><br>${fmt(d.hups)} HUPs`);
+      });
+      bar.addEventListener("mouseleave", tt.hide);
+    });
+
+    holder.appendChild(svg);
+  })();
+
+  // ---------- Chart 3: line chart, speedup vs pool size ----------
+  (function chart3() {
+    const holder = document.getElementById("chart3-holder");
+    const W = 360, H = 260, mL = 34, mR = 12, mT = 12, mB = 30;
+    const pw = W - mL - mR, ph = H - mT - mB;
+    const yMin = 0.95, yMax = 1.25;
+    const yScale = v => ph - (v - yMin) / (yMax - yMin) * ph;
+    const yTicks = [1.0, 1.1, 1.2];
+
+    const svg = el("svg", { class: "chart", viewBox: `0 0 ${W} ${H}` });
+    const plot = el("g", { transform: `translate(${mL},${mT})` });
+    svg.appendChild(plot);
+
+    yTicks.forEach(t => {
+      const y = yScale(t);
+      plot.appendChild(el("line", { class: "gridline", x1: 0, x2: pw, y1: y, y2: y }));
+      const lbl = el("text", { class: "tick-label", x: -8, y: y + 3, "text-anchor": "end" });
+      lbl.textContent = t.toFixed(2) + "×";
+      plot.appendChild(lbl);
+    });
+    // baseline
+    const by = yScale(1.0);
+    plot.appendChild(el("line", { x1: 0, x2: pw, y1: by, y2: by, stroke: "var(--baseline)", "stroke-width": 1.5, "stroke-dasharray": "4,3" }));
+    plot.appendChild(el("line", { class: "axis-line", x1: 0, x2: pw, y1: ph, y2: ph }));
+
+    const n = parallel.length;
+    const bandW = pw / n;
+    const pts = parallel.map((d, i) => [bandW * i + bandW / 2, yScale(d.speedup)]);
+
+    const path = el("path", {
+      d: "M " + pts.map(p => p.join(",")).join(" L "),
+      fill: "none", stroke: "var(--series-1)", "stroke-width": 2,
+    });
+    plot.appendChild(path);
+
+    const tt = tooltipFor(holder);
+    parallel.forEach((d, i) => {
+      const [x, y] = pts[i];
+      const lbl = el("text", { class: "cat-label", x: x, y: ph + 16, "text-anchor": "middle", "font-size": 9 });
+      lbl.textContent = d.pool;
+      plot.appendChild(lbl);
+
+      const dot = el("circle", { class: "dot", cx: x, cy: y, r: 4.5, fill: "var(--series-1)", stroke: "var(--surface-1)", "stroke-width": 1.5 });
+      plot.appendChild(dot);
+      dot.addEventListener("mousemove", e => {
+        const r = holder.getBoundingClientRect();
+        tt.show(e.clientX - r.left, e.clientY - r.top,
+          `<b>pool = ${d.pool}</b><br>${d.speedup.toFixed(3)}× speedup · ${fmt(d.ms)} ms`);
+      });
+      dot.addEventListener("mouseleave", tt.hide);
+    });
+
+    const xTitle = el("text", { class: "tick-label", x: pw / 2, y: ph + 28, "text-anchor": "middle" });
+    xTitle.textContent = "thread pool size";
+    plot.appendChild(xTitle);
+
+    holder.appendChild(svg);
+  })();
+
+  // ---------- Table toggle for chart 1 ----------
+  const toggle1 = document.getElementById("toggle1");
+  const table1 = document.getElementById("table1");
+  let built = false;
+  toggle1.addEventListener("click", () => {
+    const hidden = table1.hasAttribute("hidden");
+    if (hidden) {
+      if (!built) {
+        let rows = bench.map(d => `<tr>
+          <td>${d.minU}%</td>
+          <td>${fmt(d.d2hup)}</td>
+          <td>${fmt(d.hups)}</td>
+          <td class="status-${d.twuStatus}">${fmt(d.twu)}</td>
+          <td class="status-${d.twuStatus}">${d.twuStatus === "aborted" ? "aborted" : "ok"}</td>
+        </tr>`).join("");
+        table1.innerHTML = `<table class="data">
+          <thead><tr><th>minU</th><th>d2HUP ms</th><th>d2HUP HUPs</th><th>TWU ms</th><th>TWU status</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>`;
+        built = true;
+      }
+      table1.removeAttribute("hidden");
+      toggle1.textContent = "Hide table";
+    } else {
+      table1.setAttribute("hidden", "");
+      toggle1.textContent = "View as table";
+    }
+  });
+})();
+</script>
