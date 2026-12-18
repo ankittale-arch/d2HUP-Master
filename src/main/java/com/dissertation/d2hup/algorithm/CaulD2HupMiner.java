@@ -104,9 +104,8 @@ public final class CaulD2HupMiner {
 
         miner.nodesVisited++;
         trace.accept("ROOT pattern={} relevantCandidates=" + root.summary.size());
-        // Root relevance is already exact (buildRoot used each item's own singleton
-        // uBfpe bound; there is no shared parent pattern/headPosition to tighten
-        // against, unlike Corollary 3's iterative tightening at internal nodes).
+        // buildRoot already applied one round of relevance filtering (uBitem(i, {})).
+        // Corollary 3's further tightening rounds are only run at internal nodes.
         miner.processNode(Set.of(), root, false);
 
         long searchMillis = System.currentTimeMillis() - searchStart;
@@ -141,10 +140,14 @@ public final class CaulD2HupMiner {
             uBfpe.put(item, bound);
         }
 
+        // Relevance must use uBitem, not uBfpe: an item whose own subtree is prunable can still
+        // occur in HUPs with items after it in Omega, and Closure/Singleton rely on W being complete.
+        // processNode applies the uBfpe check separately when deciding which children to visit.
+        Map<Integer, Long> uBitem = Omega.rootUBitem(transactions);
         Set<Integer> relevant = new LinkedHashSet<>();
         for (int pos = 0; pos < omega.size(); pos++) {
             int item = omega.itemAt(pos);
-            if (uBfpe.get(item) >= minUtility) {
+            if (uBitem.getOrDefault(item, 0L) >= minUtility) {
                 relevant.add(item);
             }
         }
@@ -173,9 +176,8 @@ public final class CaulD2HupMiner {
 
         Map<Integer, Caul.SummaryEntry> summary = new HashMap<>();
         for (int item : relevant) {
-            long bound = uBfpe.get(item);
-            // uBitem(i, {}) = uBfpe({i}), per Corollary 2 with an empty prefix.
-            summary.put(item, new Caul.SummaryEntry(s.get(item), u.get(item), bound, bound));
+            summary.put(item, new Caul.SummaryEntry(s.get(item), u.get(item),
+                    uBitem.get(item), uBfpe.get(item)));
         }
 
         return new Caul(allTransactions, link, summary);

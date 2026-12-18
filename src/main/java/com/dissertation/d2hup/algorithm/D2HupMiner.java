@@ -102,7 +102,7 @@ public final class D2HupMiner {
 
         List<Integer> rootItems = itemsBefore(omega.size());
         Set<Integer> relevant = config.relevanceFiltering()
-                ? filterByRootBound(rootItems, rootStats)
+                ? filterByRootUBitem(rootItems, transactions)
                 : new LinkedHashSet<>(rootItems);
 
         processNode(Set.of(), relevant, transactions, (item, childTs) -> rootStats.get(item).uBfpe());
@@ -128,10 +128,12 @@ public final class D2HupMiner {
         return stats;
     }
 
-    private Set<Integer> filterByRootBound(List<Integer> items, Map<Integer, RootItemStats> rootStats) {
+    /** Corollary 2 at the root. Uses uBitem, not uBfpe - see {@link Omega#rootUBitem}. */
+    private Set<Integer> filterByRootUBitem(List<Integer> items, List<Transaction> transactions) {
+        Map<Integer, Long> uBitem = Omega.rootUBitem(transactions);
         Set<Integer> result = new LinkedHashSet<>();
         for (int item : items) {
-            if (rootStats.get(item).uBfpe() >= minUtility) {
+            if (uBitem.getOrDefault(item, 0L) >= minUtility) {
                 result.add(item);
             }
         }

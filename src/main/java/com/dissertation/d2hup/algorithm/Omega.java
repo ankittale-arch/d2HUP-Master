@@ -35,9 +35,10 @@ public final class Omega {
     }
 
     /**
-     * Computes Omega as items sorted in descending order of uBitem(i, {}),
-     * which equals uBfpe({i}) at the root (Theorem 1, and Corollary 2 with
-     * an empty prefix pat(N) = {}) - the heuristic used by d2HUP (Section 5).
+     * Computes Omega as items sorted in descending order of a bootstrap
+     * uBfpe({i}) (Theorem 1). This only affects search order and pruning
+     * power, never correctness. Note that uBfpe({i}) is NOT uBitem(i, {}):
+     * see {@link #rootUBitem}.
      *
      * uBfpe({i}) is itself defined relative to "items before i in Omega",
      * so this is a two-step bootstrap: first compute it under the natural
@@ -92,6 +93,26 @@ public final class Omega {
             }
         }
         return total;
+    }
+
+    /**
+     * uBitem(i, {}) for every item i: Corollary 2's relevance bound at the root. The full prefix
+     * extension of the empty pattern in t is all of t, so this is the item's transaction-weighted
+     * utility. It bounds every pattern containing i, whereas uBfpe({i}) only bounds patterns in
+     * which i comes last in Omega, so only this bound may decide which items are relevant at the root.
+     */
+    static Map<Integer, Long> rootUBitem(List<Transaction> transactions) {
+        Map<Integer, Long> uBitem = new HashMap<>();
+        for (Transaction t : transactions) {
+            long total = 0L;
+            for (long util : t.getItemUtils()) {
+                total += util;
+            }
+            for (int item : t.getItems()) {
+                uBitem.merge(item, total, Long::sum);
+            }
+        }
+        return uBitem;
     }
 
     public int position(int item) {
