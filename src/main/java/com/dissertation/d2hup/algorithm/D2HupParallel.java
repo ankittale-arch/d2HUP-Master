@@ -3,48 +3,53 @@ package com.dissertation.d2hup.algorithm;
 import com.dissertation.d2hup.model.Transaction;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Queue;
 import java.util.Set;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.CountedCompleter;
 import java.util.concurrent.ForkJoinPool;
-import java.util.concurrent.RecursiveAction;
+import java.util.concurrent.ForkJoinTask;
 
 /**
- * Parallel d2HUP: spawns one independent task per root-level child of the
- * reverse set enumeration tree (Section 4.1). Each task materializes its
- * child's CAUL via the ordinary sequential pseudo projection (Algorithm 2,
- * Section 6.3), then hands its now-exclusively-owned subtree to the
- * unmodified sequential engine ({@link CaulD2HupMiner}). See
- * docs/parallel-correctness.md for the full argument; in short:
- * {@link CaulD2HupMiner#pseudoProject} never mutates its parent Caul and
- * always allocates entirely new structures for its result, so N concurrent
- * calls to pseudoProject(root, item_i, ...) for distinct root items i are
- * already data-race-free - that result IS the "materialized, exclusively
- * owned" Caul the parallel design needs, with no extra copy step required.
- * Everything below that point runs single-threaded, unchanged.
+ * Parallel d2HUP: searches disjoint subtrees of the reverse set enumeration
+ * tree (Section 4.1) in separate tasks, each with the same engine as the
+ * sequential version ({@link CaulD2HupMiner}).
  *
- * Uses a ForkJoinPool with work-stealing (one RecursiveAction per root
- * child) because Theorem 1 pruning makes subtree sizes wildly uneven - some
- * root children resolve to almost nothing, others explore thousands of
- * nodes (see {@link TaskStats}, which is reported precisely to make this
- * imbalance visible).
+ * Every child of the root that survives pruning becomes a task. Theorem 1
+ * pruning makes those subtrees wildly uneven (on foodmart at 0.01% a single
+ * one holds about two thirds of all nodes), so a running task also hands off
+ * child subtrees as new tasks whenever its own queue is nearly empty, i.e.
+ * when idle threads have taken what was there. The division into tasks
+ * therefore differs between runs; the nodes visited and the result do not.
+ *
+ * This is safe because tasks share no mutable state: pseudo projection only
+ * reads the parent's CAUL, which never changes once built, and each task
+ * collects into its own result set. It finds each pattern exactly once
+ * because a subtree is either handed off or searched in place, never both,
+ * and different subtrees hold different patterns.
  */
 public final class D2HupParallel {
 
     /**
-     * Per-root-child task diagnostics: lets callers confirm and measure workload imbalance,
-     * and - via hupSet - verify that different tasks' output sets are pairwise disjoint (no
-     * pattern independently rediscovered by two tasks) before they get merged into the final
-     * result, which is the concrete "no HUP emitted twice" correctness check.
+     * One task's share of the work. {@code pattern} is the root of the subtree it was given (a single
+     * item for the tasks created at the tree's root); the counts exclude subtrees it handed off.
+     * The hupSets of different tasks are disjoint. Tasks are listed in order of completion.
      */
-    public record TaskStats(int item, int nodesVisited, int maxDepth, Set<Set<Integer>> hupSet, long wallMillis) {
+    public record TaskStats(Set<Integer> pattern, int nodesVisited, int maxDepth, Set<Set<Integer>> hupSet,
+                            long wallMillis) {
     }
 
     public record Result(Set<Set<Integer>> hupSet, int nodesVisited, int maxDepthReached,
                           long setupMillis, long searchMillis, int rootRelevantCount,
                           List<TaskStats> perTaskStats) {
     }
+
+    /** A child subtree is only handed off if at least this many items can still extend it. */
+    private static final int MIN_ITEMS_TO_HAND_OFF = 6;
+    /** A task hands off work while its thread has fewer than about this many tasks waiting. */
+    private static final int MAX_QUEUED = 3;
 
     private D2HupParallel() {
     }
@@ -73,53 +78,40 @@ public final class D2HupParallel {
     }
 
     public static Result mine(List<Transaction> transactions, long minUtility, int maxRounds, ForkJoinPool pool) {
-        return mine(transactions, minUtility, Omega.computeDescendingUBfpe(transactions), maxRounds, pool);
+        long setupStart = System.currentTimeMillis();
+        return mine(transactions, minUtility, Omega.computeDescendingUBfpe(transactions), maxRounds, pool, setupStart);
     }
 
     public static Result mine(List<Transaction> transactions, long minUtility, Omega omega, int maxRounds,
                                ForkJoinPool pool) {
-        long setupStart = System.currentTimeMillis();
+        return mine(transactions, minUtility, omega, maxRounds, pool, System.currentTimeMillis());
+    }
+
+    /** As in CaulD2HupMiner, setupMillis includes computing Omega unless the caller supplied it. */
+    private static Result mine(List<Transaction> transactions, long minUtility, Omega omega, int maxRounds,
+                                ForkJoinPool pool, long setupStart) {
         Caul root = CaulD2HupMiner.buildRoot(omega, minUtility, transactions);
         long setupMillis = System.currentTimeMillis() - setupStart;
 
         long searchStart = System.currentTimeMillis();
 
-        Set<Set<Integer>> hupSet = new LinkedHashSet<>();
-        int nodesVisited = 1; // the root itself
-        int maxDepthReached = 0;
+        Search search = new Search(omega, minUtility, maxRounds);
+        RootTask rootTask = new RootTask(search, root);
+        pool.invoke(rootTask);
+
+        // The root itself is not a task of its own in the statistics. It only has patterns if the whole
+        // tree was resolved there by Closure or Singleton, and then there are no other tasks.
+        PatternSet hupSet = rootTask.miner.hupSet();
+        int nodesVisited = rootTask.miner.nodesVisited();
+        int maxDepthReached = rootTask.miner.maxDepthReached();
         List<TaskStats> perTaskStats = new ArrayList<>();
-
-        List<Integer> w = new ArrayList<>(root.summary.keySet());
-        w.sort(Comparator.comparingInt(omega::position));
-
-        if (!w.isEmpty()) {
-            int support = root.support();
-            if (CaulD2HupMiner.isClosureSatisfied(minUtility, w, root, support)) {
-                // Degenerate case: the whole tree resolves at the root itself. Nothing to
-                // parallelize - matches what the sequential engine would also do here.
-                CaulD2HupMiner.outputAllNonEmptySubsets(Set.of(), w, hupSet);
-            } else if (CaulD2HupMiner.isSingletonSatisfied(minUtility, w, root)) {
-                hupSet.add(new LinkedHashSet<>(w));
-            } else {
-                List<RootChildTask> tasks = new ArrayList<>();
-                for (int item : w) {
-                    Caul.SummaryEntry entry = root.summary.get(item);
-                    if (entry.uBfpe() < minUtility) {
-                        continue; // Theorem 1 pruning - identical to the sequential engine's own check
-                    }
-                    tasks.add(new RootChildTask(omega, minUtility, maxRounds, root, item, entry));
-                }
-
-                pool.invoke(new TaskGroup(tasks));
-
-                for (RootChildTask t : tasks) {
-                    hupSet.addAll(t.localHupSet);
-                    nodesVisited += t.localNodesVisited;
-                    maxDepthReached = Math.max(maxDepthReached, t.localMaxDepth);
-                    perTaskStats.add(new TaskStats(t.item, t.localNodesVisited, t.localMaxDepth,
-                            t.localHupSet, t.wallMillis));
-                }
-            }
+        for (FinishedTask task : search.finished) {
+            CaulD2HupMiner miner = task.miner();
+            hupSet.addAllFrom(miner.hupSet());
+            nodesVisited += miner.nodesVisited();
+            maxDepthReached = Math.max(maxDepthReached, miner.maxDepthReached());
+            perTaskStats.add(new TaskStats(task.pattern(), miner.nodesVisited(), miner.maxDepthReached(),
+                    miner.hupSet(), task.wallMillis()));
         }
 
         long searchMillis = System.currentTimeMillis() - searchStart;
@@ -127,81 +119,94 @@ public final class D2HupParallel {
                 root.summary.size(), perTaskStats);
     }
 
-    private static final class TaskGroup extends RecursiveAction {
-        private final List<RootChildTask> tasks;
+    private record FinishedTask(Set<Integer> pattern, CaulD2HupMiner miner, long wallMillis) {
+    }
 
-        TaskGroup(List<RootChildTask> tasks) {
-            this.tasks = tasks;
+    /** What all tasks of one run have in common. */
+    private record Search(Omega omega, long minUtility, int maxRounds, Queue<FinishedTask> finished) {
+        Search(Omega omega, long minUtility, int maxRounds) {
+            this(omega, minUtility, maxRounds, new ConcurrentLinkedQueue<>());
         }
 
-        @Override
-        protected void compute() {
-            invokeAll(tasks);
+        CaulD2HupMiner newMiner(CaulD2HupMiner.SubtreeHandOff handOff) {
+            return new CaulD2HupMiner(omega, minUtility, maxRounds, null, handOff);
         }
     }
 
     /**
-     * One independent top-level task: owns exactly the subtree rooted at pattern {item}.
-     * Materializes its own Caul via the ordinary pseudoProject call (see class Javadoc for
-     * why this is already an independent, exclusively-owned structure), then defers entirely
-     * to the unmodified sequential engine for everything below that point.
+     * Tasks are CountedCompleters because a task never needs its subtasks' results: it can finish
+     * without waiting for them, and {@code pool.invoke} returns once the last one is done.
      */
-    private static final class RootChildTask extends RecursiveAction {
-        private final Omega omega;
-        private final long minUtility;
-        private final int maxRounds;
-        private final Caul root;
-        private final int item;
-        private final Caul.SummaryEntry rootEntry;
+    private abstract static class SearchTask extends CountedCompleter<Void> {
+        final Search search;
 
-        volatile Set<Set<Integer>> localHupSet = Set.of();
-        volatile int localNodesVisited;
-        volatile int localMaxDepth;
-        volatile long wallMillis;
-
-        RootChildTask(Omega omega, long minUtility, int maxRounds, Caul root, int item,
-                      Caul.SummaryEntry rootEntry) {
-            this.omega = omega;
-            this.minUtility = minUtility;
-            this.maxRounds = maxRounds;
-            this.root = root;
-            this.item = item;
-            this.rootEntry = rootEntry;
+        SearchTask(CountedCompleter<?> parent, Search search) {
+            super(parent);
+            this.search = search;
         }
 
-        @Override
-        protected void compute() {
-            long start = System.currentTimeMillis();
-
-            List<Integer> candidates = itemsBefore(omega, omega.position(item));
-            // "Materialization": pseudoProject already allocates a brand-new, independent Caul
-            // sharing no mutable state with `root` or any sibling task - see
-            // docs/parallel-correctness.md. This IS the task's exclusively-owned subtree.
-            Caul childCaul = CaulD2HupMiner.pseudoProject(omega, minUtility, root, item, candidates);
-
-            Set<Integer> pattern = new LinkedHashSet<>();
-            pattern.add(item);
-
-            CaulD2HupMiner.SubtreeResult sub =
-                    CaulD2HupMiner.mineSubtree(omega, minUtility, maxRounds, pattern, childCaul);
-
-            Set<Set<Integer>> hups = new LinkedHashSet<>(sub.hupSet());
-            if (rootEntry.u() >= minUtility) {
-                hups.add(pattern); // matches the sequential loop's own per-child HUP check
-            }
-
-            localHupSet = hups;
-            localNodesVisited = sub.nodesVisited();
-            localMaxDepth = sub.maxDepthReached();
-            wallMillis = System.currentTimeMillis() - start;
+        void fork(Set<Integer> pattern, Caul caul, int item) {
+            addToPendingCount(1);
+            new SubtreeTask(this, search, pattern, caul, item).fork();
         }
     }
 
-    private static List<Integer> itemsBefore(Omega omega, int headPosition) {
-        List<Integer> result = new ArrayList<>();
-        for (int pos = 0; pos < headPosition; pos++) {
-            result.add(omega.itemAt(pos));
+    /** Processes the root node, turning every child that survives pruning into a task. */
+    private static final class RootTask extends SearchTask {
+        private final transient Caul root;
+        private final transient CaulD2HupMiner miner;
+
+        RootTask(Search search, Caul root) {
+            super(null, search);
+            this.root = root;
+            this.miner = search.newMiner((pattern, caul, w, index) -> {
+                fork(pattern, caul, w.get(index));
+                return true;
+            });
         }
-        return result;
+
+        @Override
+        public void compute() {
+            miner.searchRoot(root);
+            tryComplete();
+        }
+    }
+
+    /** Searches the subtree rooted at pattern + item, where caul represents pattern. */
+    private static final class SubtreeTask extends SearchTask {
+        private final Set<Integer> pattern;
+        private final transient Caul caul;
+        private final int item;
+
+        SubtreeTask(CountedCompleter<?> parent, Search search, Set<Integer> pattern, Caul caul, int item) {
+            super(parent, search);
+            this.pattern = pattern;
+            this.caul = caul;
+            this.item = item;
+        }
+
+        @Override
+        public void compute() {
+            long start = System.currentTimeMillis();
+            CaulD2HupMiner miner = search.newMiner(this::handOffIfWorthwhile);
+            miner.searchChild(pattern, caul, item);
+
+            Set<Integer> subtreeRoot = new LinkedHashSet<>(pattern);
+            subtreeRoot.add(item);
+            search.finished.add(new FinishedTask(subtreeRoot, miner, System.currentTimeMillis() - start));
+            tryComplete();
+        }
+
+        /**
+         * The child at {@code index} can only be extended by the {@code index} relevant items before it,
+         * so its subtree has at most 2^index nodes: early children are never worth a task.
+         */
+        private boolean handOffIfWorthwhile(Set<Integer> parentPattern, Caul parentCaul, List<Integer> w, int index) {
+            if (index < MIN_ITEMS_TO_HAND_OFF || ForkJoinTask.getSurplusQueuedTaskCount() >= MAX_QUEUED) {
+                return false;
+            }
+            fork(parentPattern, parentCaul, w.get(index));
+            return true;
+        }
     }
 }

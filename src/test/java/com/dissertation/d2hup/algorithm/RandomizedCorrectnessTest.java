@@ -58,6 +58,13 @@ class RandomizedCorrectnessTest {
                 String context = " on database #" + i + " (seed " + SEED + "), minU=" + minUtility + ": " + database;
                 mineWithAll(database, minUtility, pool)
                         .forEach((miner, actual) -> assertEquals(expected, actual, () -> miner + context));
+
+                // CAUL and the parallel version only change how the tree is searched, not which nodes it has.
+                int nodes = D2HupMiner.mine(database, minUtility, D2HupMiner.Config.full(MAX_ROUNDS)).nodesVisited();
+                assertEquals(nodes, CaulD2HupMiner.mine(database, minUtility, MAX_ROUNDS).nodesVisited(),
+                        () -> "CAUL nodes" + context);
+                assertEquals(nodes, D2HupParallel.mine(database, minUtility, MAX_ROUNDS, pool).nodesVisited(),
+                        () -> "parallel nodes" + context);
             }
         } finally {
             pool.shutdown();

@@ -29,8 +29,9 @@ import java.util.concurrent.ForkJoinPool;
 public final class ParallelBenchmarkRunner {
 
     private static final int MAX_ROUNDS = 3;
-    private static final int WARMUP_RUNS = 1;
-    private static final int TIMED_RUNS = 3;
+    /** Runs take tens of milliseconds, so a fixed small number of them would be timed on cold JVM code. */
+    private static final int WARMUP_MILLIS = 2_000;
+    private static final int TIMED_RUNS = 7;
     private static final int[] POOL_SIZES = {1, 2, 4, 8, 10};
 
     private record RunStats(long timeMs, long setupMs, long searchMs, long peakMemoryMb,
@@ -76,7 +77,10 @@ public final class ParallelBenchmarkRunner {
 
     private static RunStats benchmarkSequential(List<Transaction> transactions, long minU) {
         List<RunStats> timed = new ArrayList<>();
-        for (int i = 0; i < WARMUP_RUNS + TIMED_RUNS; i++) {
+        long benchmarkStart = System.currentTimeMillis();
+        for (int i = 0; timed.size() < TIMED_RUNS; i++) {
+            boolean warmUp = i == 0
+                    || (timed.isEmpty() && System.currentTimeMillis() - benchmarkStart < WARMUP_MILLIS);
             System.gc();
             MemorySampler sampler = new MemorySampler();
             sampler.start();
@@ -84,7 +88,7 @@ public final class ParallelBenchmarkRunner {
             CaulD2HupMiner.Result r = CaulD2HupMiner.mine(transactions, minU, MAX_ROUNDS);
             long elapsed = System.currentTimeMillis() - start;
             long peakMb = sampler.stop();
-            if (i < WARMUP_RUNS) {
+            if (warmUp) {
                 continue;
             }
             timed.add(new RunStats(elapsed, r.setupMillis(), r.searchMillis(), peakMb,
@@ -95,7 +99,10 @@ public final class ParallelBenchmarkRunner {
 
     private static RunStats benchmarkParallel(List<Transaction> transactions, long minU, int poolSize) {
         List<RunStats> timed = new ArrayList<>();
-        for (int i = 0; i < WARMUP_RUNS + TIMED_RUNS; i++) {
+        long benchmarkStart = System.currentTimeMillis();
+        for (int i = 0; timed.size() < TIMED_RUNS; i++) {
+            boolean warmUp = i == 0
+                    || (timed.isEmpty() && System.currentTimeMillis() - benchmarkStart < WARMUP_MILLIS);
             System.gc();
             MemorySampler sampler = new MemorySampler();
             sampler.start();
@@ -122,7 +129,7 @@ public final class ParallelBenchmarkRunner {
                 }
             }
             long peakMb = sampler.stop();
-            if (i < WARMUP_RUNS) {
+            if (warmUp) {
                 continue;
             }
             timed.add(new RunStats(elapsed, r.setupMillis(), r.searchMillis(), peakMb,

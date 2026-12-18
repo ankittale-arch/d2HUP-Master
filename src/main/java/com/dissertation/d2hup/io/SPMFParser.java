@@ -22,17 +22,22 @@ public final class SPMFParser {
     }
 
     public static List<Transaction> parse(Path file) throws IOException {
-        List<Transaction> transactions = new ArrayList<>();
         try (BufferedReader reader = Files.newBufferedReader(file)) {
-            String line;
-            int lineNo = 0;
-            while ((line = reader.readLine()) != null) {
-                lineNo++;
-                if (line.isBlank()) {
-                    continue;
-                }
-                transactions.add(parseLine(line, lineNo));
+            return parse(reader);
+        }
+    }
+
+    /** Parses until end of input. Does not close the reader. */
+    public static List<Transaction> parse(BufferedReader reader) throws IOException {
+        List<Transaction> transactions = new ArrayList<>();
+        String line;
+        int lineNo = 0;
+        while ((line = reader.readLine()) != null) {
+            lineNo++;
+            if (line.isBlank()) {
+                continue;
             }
+            transactions.add(parseLine(line, lineNo));
         }
         return transactions;
     }

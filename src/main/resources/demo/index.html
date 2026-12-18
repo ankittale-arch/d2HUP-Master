@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>d2HUP demo</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f6f6f5; --surface: #ffffff; --line: #e2e2e0; --track: #efefef;
+  --text: #191919; --muted: #666666;
+  --paper: #257de0; --extension: #f47230;
+  --good: #0aac23; --critical: #dc3c3d;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #111111; --surface: #191919; --line: #333333; --track: #262626;
+    --text: #efefef; --muted: #9c9c9c;
+    --paper: #338ced; --extension: #e76624;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--page); color: var(--text); font: 15px/1.5 system-ui, sans-serif; }
+main { max-width: 1120px; margin: 0 auto; padding: 32px 24px 64px; display: grid; gap: 24px; }
+h1 { font-size: 24px; line-height: 1.25; margin: 0 0 4px; }
+h2 { font-size: 17px; margin: 0 0 4px; }
+p { margin: 0; max-width: 75ch; }
+.muted { color: var(--muted); }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 20px; min-width: 0; }
+
+form { display: grid; gap: 16px; }
+fieldset { border: 0; padding: 0; margin: 0; }
+legend, .label { padding: 0; font-weight: 600; font-size: 14px; display: block; margin-bottom: 6px; }
+.choices { display: flex; flex-wrap: wrap; gap: 8px 20px; }
+.choices label { display: flex; gap: 6px; align-items: center; cursor: pointer; }
+textarea { width: 100%; min-height: 132px; resize: vertical; font: 13px/1.5 ui-monospace, monospace; }
+textarea, input[type=number], select { background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; }
+input[type=number], select, button { font: inherit; height: 38px; }
+.settings { display: flex; flex-wrap: wrap; gap: 16px 24px; align-items: end; }
+.joined { display: flex; gap: 6px; }
+.joined input { width: 120px; } #threads { width: 80px; }
+button { border: 1px solid var(--line); background: var(--surface); color: var(--text); border-radius: 6px; padding: 0 18px; cursor: pointer; }
+button.primary { background: var(--text); color: var(--surface); border-color: var(--text); font-weight: 600; }
+button:disabled { opacity: .5; cursor: default; }
+:focus-visible { outline: 2px solid var(--paper); outline-offset: 2px; }
+
+#status { min-height: 23px; }
+.error { border-color: var(--critical); }
+.verdict { display: grid; gap: 4px; }
+.verdict strong { font-size: 17px; }
+.ok::before, .bad::before { font-weight: 700; margin-right: 8px; }
+.ok::before { content: "✓"; color: var(--good); }
+.bad::before { content: "✕"; color: var(--critical); }
+
+.key { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 12px 0; font-size: 13px; color: var(--muted); }
+.key span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; background: var(--c); }
+.bars { display: grid; grid-template-columns: fit-content(45%) minmax(60px, 1fr); gap: 10px 14px; align-items: center; margin-top: 12px; }
+.bar { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.bar i { display: block; height: 20px; min-width: 2px; border-radius: 0 4px 4px 0; background: var(--c); }
+.bar b { font-weight: 500; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.bar .space { flex: 0 1 auto; width: calc((100% - 90px) * var(--w)); }
+
+.scroll { overflow-x: auto; margin-top: 16px; }
+.tall { max-height: 640px; overflow: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: right; padding: 7px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; font-variant-numeric: tabular-nums; }
+th { font-weight: 600; color: var(--muted); font-size: 13px; background: var(--surface); position: sticky; top: 0; }
+th:first-child, td:first-child { text-align: left; padding-left: 0; }
+td.pattern { white-space: normal; overflow-wrap: anywhere; min-width: 200px; }
+
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 24px; align-items: start; }
+#tree th:last-child, #tree td:last-child { text-align: left; width: 60%; }
+#tree td:first-child { padding-left: calc(var(--depth) * 22px); }
+#tree .pruned { color: var(--muted); }
+#tree .hup { font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>d2HUP: the paper's method and the parallel extension</h1>
+    <p class="muted">Finds every set of items whose total utility reaches a minimum. Your dataset is mined by both versions of the paper's algorithm and by the parallel extension, and the results are compared.</p>
+  </header>
+
+  <form class="card" id="form">
+    <fieldset>
+      <legend>Dataset</legend>
+      <div class="choices">
+        <label><input type="radio" name="source" value="table1" checked> Paper's example (5 transactions)</label>
+        <label><input type="radio" name="source" value="foodmart"> Foodmart (58,381 transactions)</label>
+        <label><input type="radio" name="source" value="own"> Your own</label>
+      </div>
+    </fieldset>
+    <div id="own" hidden>
+      <label class="label" for="file">Choose a file, or paste below</label>
+      <input type="file" id="file" accept=".txt,.csv,.dat,text/plain">
+    </div>
+    <div id="text">
+      <label class="label" for="data">Transactions, one per line</label>
+      <textarea id="data" spellcheck="false"></textarea>
+      <p class="muted">Format: <code>items : total utility : utility of each item</code>, with item numbers in ascending order.<span id="letters"> In this example 1–7 are the paper's items a–g.</span></p>
+    </div>
+    <div class="settings">
+      <div>
+        <label class="label" for="threshold">Minimum utility</label>
+        <div class="joined">
+          <input type="number" id="threshold" min="0" step="any" required>
+          <select id="unit" aria-label="Minimum utility unit">
+            <option value="absolute">utility</option>
+            <option value="percent">% of total</option>
+          </select>
+        </div>
+      </div>
+      <div>
+        <label class="label" for="threads">Threads</label>
+        <input type="number" id="threads" min="1" max="64" value="{{THREADS}}" required>
+      </div>
+      <div>
+        <label class="label" for="order">Item order</label>
+        <select id="order">
+          <option value="bound">Highest bound first (default)</option>
+          <option value="id">Item number (as in the paper's figures)</option>
+        </select>
+      </div>
+      <button class="primary" id="run">Run</button>
+      <button type="button" id="stop" disabled>Stop</button>
+    </div>
+    <p id="status" class="muted" role="status"></p>
+  </form>
+
+  <div class="card error" id="error" role="alert" hidden></div>
+  <div class="card verdict" id="verdict" hidden></div>
+
+  <section class="card" id="compare" hidden>
+    <h2>Running time</h2>
+    <p class="muted" id="speed"></p>
+    <div class="key"><span style="--c:var(--paper)">Paper</span><span style="--c:var(--extension)">Extension</span></div>
+    <div class="bars" id="timeBars"></div>
+    <div class="scroll"><table id="engines"></table></div>
+  </section>
+
+  <section class="card" id="tasks" hidden>
+    <h2>How the extension splits the work</h2>
+    <p class="muted" id="taskText"></p>
+    <div class="bars" id="taskBars"></div>
+  </section>
+
+  <section class="card" id="treeCard" hidden>
+    <h2>Search, step by step</h2>
+    <p class="muted" id="treeText"></p>
+    <div class="scroll tall"><table id="tree"></table></div>
+  </section>
+
+  <div class="two" id="results" hidden>
+    <section class="card">
+      <h2>Patterns found</h2>
+      <p class="muted" id="patternText"></p>
+      <div class="scroll tall"><table id="patterns"></table></div>
+    </section>
+    <section class="card">
+      <h2>Patterns by number of items</h2>
+      <div class="bars" id="lengthBars"></div>
+    </section>
+  </div>
+</main>
+
+<script>
+const TABLE_1 = `1 3 5:8:1 5 2
+1 2 3 6:27:6 6 10 5
+1 2 3 4 5 7:30:1 3 5 4 12 5
+1 2 4 5:20:3 3 8 6
+1 2 4 6:11:2 3 4 2
+`;
+const NAMES = { caul: "Paper, CAUL", plain: "Paper, plain lists", parallel: "Parallel extension" };
+const COLORS = { caul: "var(--paper)", plain: "var(--paper)", parallel: "var(--extension)" };
+const HEADERS = { "X-D2hup-Demo": "1" };
+const $ = id => document.getElementById(id);
+const fmt = n => n.toLocaleString("en-US");
+const plural = (n, word) => `${fmt(n)} ${word}${n === 1 ? "" : "s"}`;
+const ms = n => n >= 10 ? `${fmt(Math.round(n))}\u00a0ms` : `${Number(n.toPrecision(2))}\u00a0ms`;
+
+let state, running = false, letters = false, ownText = "", abort;
+
+function el(tag, text, props = {}) {
+  const e = document.createElement(tag);
+  if (text != null) e.textContent = text;
+  return Object.assign(e, props);
+}
+const itemName = i => letters && i >= 1 && i <= 7 ? "abcdefg"[i - 1] : String(i);
+const set = items => items.length ? `{${[...items].sort((a, b) => a - b).map(itemName).join(", ")}}` : "{ }";
+
+function table(id, head, rows) {
+  const t = $(id), tr = el("tr");
+  head.forEach(h => tr.append(el("th", h)));
+  const body = el("tbody");
+  rows.forEach(cells => {
+    const r = el("tr");
+    cells.forEach(c => r.append(c instanceof Node ? c : el("td", c)));
+    body.append(r);
+  });
+  const thead = el("thead"); thead.append(tr);
+  t.replaceChildren(thead, body);
+}
+
+function bars(id, rows) {
+  const max = Math.max(...rows.map(r => r.value), Number.MIN_VALUE);
+  $(id).replaceChildren(...rows.flatMap(r => {
+    const bar = el("div", null, { className: "bar", title: r.title || "" });
+    const fill = el("i", null, { className: "space" });
+    fill.style.setProperty("--w", r.value / max);
+    fill.style.setProperty("--c", r.color);
+    bar.append(fill, el("b", r.label));
+    return [el("div", r.name), bar];
+  }));
+}
+
+const SECTIONS = ["error", "verdict", "compare", "tasks", "treeCard", "results"];
+const handlers = {
+  status: e => { $("status").textContent = e.text + "…"; },
+  error: e => { $("error").textContent = e.message; $("error").hidden = false; },
+  dataset: e => { state.dataset = e; },
+  engine: e => { state.engines[e.id] = e; renderEngines(); if (e.tasks) renderTasks(e.tasks); },
+  check: renderVerdict,
+  trace: renderTree,
+  patterns: renderPatterns,
+  done: () => { state.done = true; },
+};
+
+function renderEngines() {
+  const list = ["plain", "caul", "parallel"].map(id => state.engines[id]).filter(Boolean);
+  const { caul, parallel } = state.engines;
+  $("compare").hidden = false;
+  bars("timeBars", list.map(e => ({ name: NAMES[e.id], value: e.totalMs, label: ms(e.totalMs), color: COLORS[e.id],
+    title: e.runs === 1 ? "One run" : `Median of ${e.runs} runs` })));
+  const phase = (e, key) => e[key] == null ? "–" : ms(e[key]);
+  const showPhases = caul.totalMs >= 50;
+  table("engines",
+    ["Version", "Total", ...(showPhases ? ["Order items", "Build root", "Search"] : []), "Tree nodes visited", "Patterns"],
+    list.map(e => [NAMES[e.id], ms(e.totalMs),
+      ...(showPhases ? [phase(e, "orderMs"), phase(e, "buildMs"), phase(e, "searchMs")] : []), fmt(e.nodes), fmt(e.hups)]));
+  if (!parallel) { $("speed").textContent = ""; return; }
+  const ratio = caul.totalMs / parallel.totalMs;
+  let text = ratio >= 1.1 ? `The extension was ${ratio.toFixed(1)}× as fast as the paper's CAUL version overall.`
+    : ratio <= 0.9 ? `The extension was ${(1 / ratio).toFixed(1)}× slower than the paper's CAUL version.`
+    : "The extension and the paper's CAUL version took about the same time.";
+  if (!parallel.tasks.count) text += " The search ended at the root, so there was nothing to run in parallel.";
+  else if (caul.totalMs < 20) text += " This dataset is so small that starting threads costs more than the search itself.";
+  else if (caul.searchMs >= 50) text += ` The search alone went from ${ms(caul.searchMs)} to ${ms(parallel.searchMs)}; ordering items and building the root still run on one thread.`;
+  $("speed").textContent = text;
+}
+
+function renderTasks(tasks) {
+  if (!tasks.count) return;
+  $("tasks").hidden = false;
+  const top = tasks.largest[0], share = Math.round(100 * top.nodes / tasks.nodes);
+  let text = `Each item that can start a pattern becomes its own task: ${plural(tasks.count - tasks.handedOff, "task")} here.`;
+  if (tasks.handedOff) text += ` When other threads ran out of work, running tasks handed over part of their work as ${plural(tasks.handedOff, "further task")}.`;
+  text += ` Together they cover ${plural(tasks.nodes, "tree node")}.`;
+  if (tasks.nodes === tasks.count) text += " Every task is a single node, so the work splits evenly.";
+  else if (share >= 25 && state.engines.caul.totalMs >= 50) text += ` The largest holds ${share}% of the nodes, and a single task runs on one thread, so it limits the speedup.`;
+  $("taskBars").hidden = tasks.nodes === tasks.count;
+  if (tasks.nodes > tasks.count && tasks.count > tasks.largest.length) text += ` The ${tasks.largest.length} largest are shown.`;
+  $("taskText").textContent = text;
+  bars("taskBars", tasks.largest.map(t => ({ name: set(t.pattern), value: t.nodes, label: plural(t.nodes, "node"),
+    color: "var(--extension)", title: `${plural(t.hups, "pattern")} found, ${t.ms} ms` })));
+}
+
+function renderVerdict(e) {
+  const n = state.engines.caul.hups, agree = e.parallelAgrees && e.plainAgrees;
+  const box = $("verdict");
+  box.hidden = false;
+  box.replaceChildren(el("strong", agree
+    ? n ? `All three versions found the same ${plural(n, "pattern")}` : "No pattern reaches the minimum, in any version"
+    : `The versions disagree: ${["plain", "caul", "parallel"].map(id => `${NAMES[id]} ${fmt(state.engines[id].hups)}`).join(", ")}`,
+    { className: agree ? "ok" : "bad" }));
+  if (e.bruteForceAgrees != null) box.append(el("span", e.bruteForceAgrees
+    ? "Trying every possible item set gives the same answer." : "Trying every possible item set gives a different answer.",
+    { className: e.bruteForceAgrees ? "ok" : "bad" }));
+  const d = state.dataset;
+  box.append(el("span", `${plural(d.transactions, "transaction")}, ${plural(d.items, "item")}, total utility ${fmt(d.totalUtility)}. Minimum utility ${fmt(d.minUtility)}.`, { className: "muted" }));
+  if (d.mismatched) box.append(el("span", `Stated total differs from the sum of the item utilities in ${plural(d.mismatched, "transaction")}. The item utilities were used.`, { className: "muted" }));
+}
+
+function renderTree(e) {
+  $("treeCard").hidden = false;
+  const shown = e.rows.length;
+  $("treeText").textContent = "Each row adds one item to the pattern above it. A branch is skipped when even its best case (the bound) is below the minimum. The extension runs first-level branches as separate tasks, and splits large ones further."
+    + (shown < e.total ? ` Showing the first ${fmt(shown)} of ${fmt(e.total)} steps.` : "");
+  table("tree", ["Pattern", "Bound", "Utility", "What happened"], e.rows.map(r => {
+    const first = el("td", set(r.pattern));
+    first.style.setProperty("--depth", r.depth);
+    let what = r.kind === "pruned" ? "Skipped, bound too low" : r.depth === 0 ? "Start" : r.hup ? "High-utility pattern" : "Below minimum";
+    if (r.shortcut === "closure") what = `${r.hup ? "High-utility pattern. " : ""}Closure: adding ${r.with.length > 1 ? "any combination of " : ""}${set(r.with)} gives a pattern`;
+    if (r.shortcut === "singleton") what = `${r.hup ? "High-utility pattern. " : ""}Singleton: only adding all of ${set(r.with)} gives a pattern`;
+    return [first, r.bound == null ? "" : fmt(r.bound), r.utility == null ? "" : fmt(r.utility), what];
+  }));
+  [...$("tree").tBodies[0].rows].forEach((row, i) => {
+    row.className = e.rows[i].kind === "pruned" ? "pruned" : e.rows[i].hup ? "hup" : "";
+  });
+}
+
+function renderPatterns(e) {
+  $("results").hidden = e.total === 0;
+  if (!e.total) return;
+  const all = e.rechecked === e.total;
+  let text = e.belowThreshold
+    ? `${fmt(e.belowThreshold)} of ${fmt(e.rechecked)} patterns are below the minimum when recomputed from the data.`
+    : `${all ? "Every pattern's" : `The first ${fmt(e.rechecked)} patterns'`} utility was recomputed from the data and reaches the minimum.`;
+  if (e.top.length < e.total) text += ` Showing the ${e.top.length} highest${all ? "" : " of those"}.`;
+  $("patternText").textContent = text;
+  table("patterns", ["Pattern", "Utility", "Transactions"],
+    e.top.map(p => [el("td", set(p.pattern), { className: "pattern" }), fmt(p.utility), fmt(p.support)]));
+  bars("lengthBars", e.lengths.map(l => ({ name: plural(l.length, "item"), value: l.count, label: fmt(l.count), color: "var(--paper)" })));
+}
+
+const source = () => document.querySelector("[name=source]:checked").value;
+let previousSource = "table1";
+function applySource() {
+  if (previousSource === "own") ownText = $("data").value;
+  const s = previousSource = source();
+  $("own").hidden = s !== "own";
+  $("text").hidden = s === "foodmart" || (s === "own" && $("file").files.length > 0);
+  $("letters").hidden = s !== "table1";
+  $("data").value = s === "table1" ? TABLE_1 : s === "own" ? ownText : "";
+  if (s === "table1") { $("threshold").value = 30; $("unit").value = "absolute"; $("order").value = "id"; }
+  if (s === "foodmart") { $("threshold").value = 0.1; $("unit").value = "percent"; $("order").value = "bound"; }
+  if (s === "own") { $("threshold").value = 10; $("unit").value = "percent"; $("order").value = "bound"; }
+}
+document.querySelectorAll("[name=source]").forEach(r => r.addEventListener("change", applySource));
+$("file").addEventListener("change", () => { $("text").hidden = $("file").files.length > 0; });
+
+function finish(message) {
+  running = false;
+  $("run").disabled = false;
+  $("stop").disabled = true;
+  $("status").textContent = message;
+}
+
+$("form").addEventListener("submit", async event => {
+  event.preventDefault();
+  if (running) return;
+  const s = source();
+  const body = s === "foodmart" ? "" : s === "own" && $("file").files.length ? $("file").files[0] : $("data").value;
+  running = true;
+  letters = s === "table1";
+  state = { engines: {}, done: false };
+  SECTIONS.forEach(id => { $(id).hidden = true; });
+  $("run").disabled = true;
+  $("stop").disabled = false;
+  $("status").textContent = "Starting…";
+  const started = performance.now();
+  const query = new URLSearchParams({ threshold: $("threshold").value, unit: $("unit").value, threads: $("threads").value, order: $("order").value });
+  if (s === "foodmart") query.set("sample", s);
+  abort = new AbortController();
+  try {
+    const response = await fetch("/api/run?" + query, { method: "POST", headers: HEADERS, body, signal: abort.signal });
+    if (!response.ok) throw new Error(await response.text());
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+    let pending = "";
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      const lines = (pending + value).split("\n");
+      pending = lines.pop();
+      lines.forEach(line => { const e = JSON.parse(line); handlers[e.type](e); });
+    }
+    finish(state.done ? `Finished in ${((performance.now() - started) / 1000).toFixed(1)} s` : "");
+  } catch (e) {
+    finish("");
+    if (e.name === "AbortError") { $("status").textContent = "Stopped."; return; }
+    handlers.error({ message: e instanceof TypeError ? "The demo server is not responding. Is ./demo.sh still running?" : e.message });
+  }
+});
+$("stop").addEventListener("click", () => {
+  fetch("/api/cancel", { method: "POST", headers: HEADERS }).catch(() => {});
+  abort.abort();
+});
+applySource();
+</script>
+</body>
+</html>

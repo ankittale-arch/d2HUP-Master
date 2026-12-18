@@ -27,8 +27,9 @@ public final class BenchmarkRunner {
     private static final int MAX_ROUNDS = 3;
     private static final long TWU_DEADLINE_MILLIS = 90_000;
     private static final int TWU_MAX_CANDIDATES_PER_LEVEL = 300_000;
-    private static final int WARMUP_RUNS = 1;
-    private static final int TIMED_RUNS = 3;
+    /** Runs take tens of milliseconds, so a fixed small number of them would be timed on cold JVM code. */
+    private static final int WARMUP_MILLIS = 2_000;
+    private static final int TIMED_RUNS = 7;
 
     /** level1OrRootSurvivors: TWU's level-1 TWU-surviving item count, or d2HUP's root relevant-item count. */
     private record AlgoResult(int numHups, int maxPatternLength, long nodesOrCandidates,
@@ -41,10 +42,11 @@ public final class BenchmarkRunner {
     private record RunOutcome(String status, long timeMs, long peakMemoryMb, int numHups,
                                int maxPatternLength, long nodesOrCandidates,
                                long setupMillis, long searchMillis, int level1OrRootSurvivors) {
-        static RunOutcome ok(TimedRun median, AlgoResult canonical) {
+        static RunOutcome ok(TimedRun median) {
+            AlgoResult r = median.result();
             return new RunOutcome("ok", median.timeMs(), median.peakMemoryMb(),
-                    canonical.numHups(), canonical.maxPatternLength(), canonical.nodesOrCandidates(),
-                    canonical.setupMillis(), canonical.searchMillis(), canonical.level1OrRootSurvivors());
+                    r.numHups(), r.maxPatternLength(), r.nodesOrCandidates(),
+                    r.setupMillis(), r.searchMillis(), r.level1OrRootSurvivors());
         }
 
         static RunOutcome failed(String status, long timeMs) {
@@ -102,14 +104,16 @@ public final class BenchmarkRunner {
     }
 
     // ------------------------------------------------------------------
-    // Timing harness: 1 discarded warmup run + 3 timed runs, report the median.
+    // Timing harness: discarded warmup runs, then 7 timed runs, report the median one.
     // ------------------------------------------------------------------
 
     private static RunOutcome benchmark(AlgoRun algoRun) {
         List<TimedRun> timed = new ArrayList<>();
-        AlgoResult canonical = null;
 
-        for (int i = 0; i < WARMUP_RUNS + TIMED_RUNS; i++) {
+        long benchmarkStart = System.currentTimeMillis();
+        for (int i = 0; timed.size() < TIMED_RUNS; i++) {
+            boolean warmUp = i == 0
+                    || (timed.isEmpty() && System.currentTimeMillis() - benchmarkStart < WARMUP_MILLIS);
             System.gc();
             MemorySampler sampler = new MemorySampler();
             sampler.start();
@@ -127,15 +131,13 @@ public final class BenchmarkRunner {
             long elapsed = System.currentTimeMillis() - start;
             long peakMb = sampler.stop();
 
-            if (i < WARMUP_RUNS) {
-                canonical = result; // JIT warmup: discard timing, keep the (deterministic) result
+            if (warmUp) {
                 continue;
             }
             timed.add(new TimedRun(elapsed, peakMb, result));
         }
 
-        TimedRun medianRun = medianByTime(timed);
-        return RunOutcome.ok(medianRun, canonical);
+        return RunOutcome.ok(medianByTime(timed));
     }
 
     private static TimedRun medianByTime(List<TimedRun> runs) {

@@ -18,8 +18,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Correctness harness for D2HupParallel (see docs/parallel-correctness.md
- * for the design argument). Verifies, at several dataset scales and across
+ * Correctness harness for D2HupParallel (see its Javadoc for the
+ * design argument). Verifies, at several dataset scales and across
  * several ForkJoinPool sizes (including pool size 1, which still exercises
  * the parallel code paths - task creation, materialization, merging - just
  * without real concurrency, isolating "wrong parallel design" bugs from
@@ -31,9 +31,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *   <li>no pattern is independently emitted by more than one task (the
  *       concrete "no HUP emitted twice" check, verified on the per-task
  *       sets BEFORE they are merged into a Set that would silently hide
- *       duplicates); and</li>
+ *       duplicates);</li>
  *   <li>the union of per-task sets equals the full expected set (nothing
- *       missed).</li>
+ *       missed); and</li>
+ *   <li>the same number of tree nodes is visited, so handing off subtrees
+ *       neither skips nor repeats work.</li>
  * </ul>
  */
 class D2HupParallelCorrectnessTest {
@@ -45,7 +47,7 @@ class D2HupParallelCorrectnessTest {
     void matchesSequentialOnTable1AcrossPoolSizes() {
         CaulD2HupMiner.Result expected = CaulD2HupMiner.mine(DATABASE, MIN_UTILITY, MAX_ROUNDS);
         for (int poolSize : POOL_SIZES) {
-            verify("Table1 pool=" + poolSize, DATABASE, MIN_UTILITY, expected.hupSet(), poolSize);
+            verify("Table1 pool=" + poolSize, DATABASE, MIN_UTILITY, expected, poolSize);
         }
     }
 
@@ -60,7 +62,12 @@ class D2HupParallelCorrectnessTest {
         System.out.println("[MediumSlice] sequential hupCount=" + expected.hupSet().size()
                 + " maxDepth=" + expected.maxDepthReached());
         for (int poolSize : POOL_SIZES) {
-            verify("MediumSlice pool=" + poolSize, slice, minU, expected.hupSet(), poolSize);
+            D2HupParallel.Result actual =
+                    verify("MediumSlice pool=" + poolSize, slice, minU, expected, poolSize);
+            if (poolSize > 1) {
+                assertTrue(actual.perTaskStats().stream().anyMatch(t -> t.pattern().size() > 1),
+                        "expected large subtrees to be split, otherwise this does not test handing them off");
+            }
         }
     }
 
@@ -77,7 +84,7 @@ class D2HupParallelCorrectnessTest {
 
             for (int poolSize : POOL_SIZES) {
                 D2HupParallel.Result actual = verify("Full pct=" + percent + " pool=" + poolSize,
-                        all, minU, expected.hupSet(), poolSize);
+                        all, minU, expected, poolSize);
 
                 if (poolSize == 8) {
                     reportTaskImbalance(actual);
@@ -93,26 +100,29 @@ class D2HupParallelCorrectnessTest {
         System.out.println("  Task imbalance (top 5 by nodesVisited, out of " + stats.size() + " tasks):");
         for (int i = 0; i < Math.min(5, stats.size()); i++) {
             D2HupParallel.TaskStats s = stats.get(i);
-            System.out.println("    item=" + s.item() + " nodesVisited=" + s.nodesVisited()
+            System.out.println("    pattern=" + s.pattern() + " nodesVisited=" + s.nodesVisited()
                     + " maxDepth=" + s.maxDepth() + " hupCount=" + s.hupSet().size()
                     + " wallMillis=" + s.wallMillis());
         }
         System.out.println("  Task imbalance (bottom 5):");
         for (int i = Math.max(0, stats.size() - 5); i < stats.size(); i++) {
             D2HupParallel.TaskStats s = stats.get(i);
-            System.out.println("    item=" + s.item() + " nodesVisited=" + s.nodesVisited()
+            System.out.println("    pattern=" + s.pattern() + " nodesVisited=" + s.nodesVisited()
                     + " maxDepth=" + s.maxDepth() + " hupCount=" + s.hupSet().size()
                     + " wallMillis=" + s.wallMillis());
         }
     }
 
     private static D2HupParallel.Result verify(String label, List<Transaction> transactions, long minU,
-                                                 Set<Set<Integer>> expectedHups, int poolSize) {
+                                                 CaulD2HupMiner.Result expected, int poolSize) {
+        Set<Set<Integer>> expectedHups = expected.hupSet();
         ForkJoinPool pool = new ForkJoinPool(poolSize);
         try {
             D2HupParallel.Result actual = D2HupParallel.mine(transactions, minU, MAX_ROUNDS, pool);
 
             assertEquals(expectedHups, actual.hupSet(), label + ": HUP set mismatch");
+            assertEquals(expected.nodesVisited(), actual.nodesVisited(), label + ": nodes visited");
+            assertEquals(expected.maxDepthReached(), actual.maxDepthReached(), label + ": max depth");
 
             // "No HUP emitted twice": per-task sets must be pairwise disjoint BEFORE merging
             // (merging into hupSet, a Set, would silently absorb an accidental duplicate).

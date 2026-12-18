@@ -55,9 +55,6 @@ public final class D2HupMiner {
     public record Result(Set<Set<Integer>> hupSet, int nodesVisited, List<Long> visitedNodeIds) {
     }
 
-    private record RootItemStats(long support, long utility, long uBfpe) {
-    }
-
     /**
      * Safety cap on Closure's non-empty-subset enumeration (2^n - 1 output patterns).
      * Kept well below 30: at n=25 this is already ~33 million Set allocations, and on
@@ -70,7 +67,7 @@ public final class D2HupMiner {
     private final long minUtility;
     private final Config config;
 
-    private final Set<Set<Integer>> hupSet = new LinkedHashSet<>();
+    private final PatternSet hupSet = new PatternSet();
     private int nodesVisited = 0;
     private final List<Long> visitedNodeIds = new ArrayList<>();
 
@@ -97,43 +94,27 @@ public final class D2HupMiner {
     // ------------------------------------------------------------------
 
     private void run(List<Transaction> transactions) {
-        Map<Integer, RootItemStats> rootStats = buildRootSummary(transactions);
+        Map<Integer, Caul.SummaryEntry> rootSummary =
+                Caul.summarizeRoot(OrderedTransaction.allOf(transactions, omega));
         recordVisit(Set.of());
 
         List<Integer> rootItems = itemsBefore(omega.size());
         Set<Integer> relevant = config.relevanceFiltering()
-                ? filterByRootUBitem(rootItems, transactions)
+                ? filterByRootUBitem(rootItems, rootSummary)
                 : new LinkedHashSet<>(rootItems);
 
-        processNode(Set.of(), relevant, transactions, (item, childTs) -> rootStats.get(item).uBfpe());
+        processNode(Set.of(), relevant, transactions, (item, childTs) -> rootSummary.get(item).uBfpe());
     }
 
-    private Map<Integer, RootItemStats> buildRootSummary(List<Transaction> transactions) {
-        Map<Integer, RootItemStats> stats = new HashMap<>();
-        for (int pos = 0; pos < omega.size(); pos++) {
-            int item = omega.itemAt(pos);
-            long s = 0L;
-            long u = 0L;
-            long bound = 0L;
-            for (Transaction t : transactions) {
-                if (!t.contains(item)) {
-                    continue;
-                }
-                s++;
-                u += t.utilityOf(item);
-                bound += Omega.singletonFullPrefixExtensionUtility(item, omega, t);
-            }
-            stats.put(item, new RootItemStats(s, u, bound));
-        }
-        return stats;
-    }
-
-    /** Corollary 2 at the root. Uses uBitem, not uBfpe - see {@link Omega#rootUBitem}. */
-    private Set<Integer> filterByRootUBitem(List<Integer> items, List<Transaction> transactions) {
-        Map<Integer, Long> uBitem = Omega.rootUBitem(transactions);
+    /**
+     * Corollary 2 at the root. Uses uBitem, not uBfpe: an item whose own subtree is prunable can
+     * still occur in HUPs with items after it in Omega, and Closure/Singleton rely on W being complete.
+     */
+    private Set<Integer> filterByRootUBitem(List<Integer> items, Map<Integer, Caul.SummaryEntry> rootSummary) {
         Set<Integer> result = new LinkedHashSet<>();
         for (int item : items) {
-            if (uBitem.getOrDefault(item, 0L) >= minUtility) {
+            Caul.SummaryEntry entry = rootSummary.get(item);
+            if (entry != null && entry.uBitem() >= minUtility) {
                 result.add(item);
             }
         }
